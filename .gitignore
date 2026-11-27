@@ -1,0 +1,14 @@
+__pycache__/
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+output/
+downloads/
+models/
+checkpoints/
+*.wav
+*.flac
+*.mp3
+.pytest_cache/

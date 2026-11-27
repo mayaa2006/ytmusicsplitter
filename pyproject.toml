@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ytsplit"
+version = "0.1.0"
+description = "Mass downloader that turns videos/music from YouTube and 1000+ other sites into separated stems (vocals, instruments, individual voices) using open-source models."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "yt-dlp>=2025.1.1",
+    "audio-separator>=0.48.0",
+    "audioread",
+    "soundfile",
+    "numpy",
+]
+
+[project.optional-dependencies]
+# Pick one of cpu / gpu for the audio-separator runtime (onnxruntime flavour).
+cpu = ["audio-separator[cpu]>=0.48.0"]
+gpu = ["audio-separator[gpu]>=0.48.0"]
+# 2-speaker neural voice separation (MossFormer2).
+speakers = ["clearvoice>=0.1.2"]
+# Speaker diarization for N-speaker splitting of speech (needs a Hugging Face token).
+diarize = ["pyannote.audio>=3.3"]
+dev = ["pytest"]
+# SAM-Audio (text-prompted "separate anything") is installed from git, see README.
+
+[project.scripts]
+ytsplit = "ytsplit.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

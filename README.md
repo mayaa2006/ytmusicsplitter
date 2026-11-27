@@ -173,7 +173,9 @@ If YouTube answers with "Sign in to confirm you're not a bot" or HTTP 403:
 
 - **Synths, strings, brass and other instruments.** `--instrument` (the app's "More instruments"
   picker) uses the single-instrument models from ZFTurbo's public "MVSep Mega 53 Stems" release.
-  Each instrument downloads once (~78 MB) and runs on the instrumental track. They are a first
+  Each instrument downloads once (~78 MB). It runs on the leftover audio that can actually contain
+  it (e.g. strings and brass on the 6-stem "other", with guitar/piano/drums/bass already removed;
+  guitar types on the guitar stem), so the app also does the 6-stem split for routing. They are a first
   version: good, but individual stems can be weaker than the dedicated drums/bass/guitar models,
   and different instruments may both claim the same sound (e.g. a string-like synth pad).
 - **Anything else.** `--extra` uses SAM-Audio, which isolates whatever you describe in text

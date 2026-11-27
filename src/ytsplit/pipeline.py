@@ -152,7 +152,7 @@ class Pipeline:
     def total_steps(self) -> int:
         o = self.opt
         n = 2  # vocals + encode
-        n += bool(o.instruments or o.drum_kit) + bool(o.drum_kit) + o.woodwinds + o.dereverb
+        n += bool(o.instruments or o.drum_kit or o.instruments_by_name) + bool(o.drum_kit) + o.woodwinds + o.dereverb
         n += o.lead_backing + o.gender + o.speakers + o.diarize
         n += len(o.extra) + len(o.voice_prompts) + len(o.instruments_by_name)
         return n
@@ -185,6 +185,17 @@ class Pipeline:
                 continue
             out[mapped] = path
         return out
+
+    @staticmethod
+    def _mix(paths: list[Path], dst: Path) -> Path:
+        """Sum several stems (same sample rate) into one file."""
+        total, sr = audio.read(paths[0])
+        for p in paths[1:]:
+            x, sr_x = audio.read(p)
+            x = audio.resample(x, sr_x, sr)
+            n = min(len(total), len(x))
+            total = total[:n] + x[:n]
+        return audio.write(dst, total, sr)
 
     @staticmethod
     def _residual(mix: Path, minus: Path, dst: Path) -> Path:
@@ -264,10 +275,12 @@ class Pipeline:
 
         # -- 2. instruments -----------------------------------------------------------------
         other = None
-        if o.instruments or o.drum_kit:
+        inst: dict[str, Path] = {}
+        if o.instruments or o.drum_kit or o.instruments_by_name:
             inst = self._stage("instruments", instrumental, work)
-            for name, p in inst.items():
-                files[f"instruments/{name}"] = p
+            if o.instruments or o.drum_kit:  # otherwise it's only used to route the extra instruments
+                for name, p in inst.items():
+                    files[f"instruments/{name}"] = p
             other = inst.get("other")
             if o.drum_kit and "drums" in inst:
                 for name, p in self._stage("drumkit", inst["drums"], work).items():
@@ -279,12 +292,22 @@ class Pipeline:
 
         # -- 2b. single instruments by name (community Mega-53 models, no login) -------------------
         if o.instruments_by_name:
-            from .models import MEGA53_STEMS
+            from .models import MEGA53_DEFAULT_SOURCE, MEGA53_SOURCES, MEGA53_STEMS
 
+            mixes: dict[tuple[str, ...], Path] = {}
             for stem in o.instruments_by_name:
                 self._tick("mega53", MEGA53_STEMS.get(stem, stem).lower())
-                log.info("  [mega53] %s", stem)
-                out = self.uvr.separate(f"mega53:{stem}", instrumental, work)
+                parts = tuple(p for p in MEGA53_SOURCES.get(stem, MEGA53_DEFAULT_SOURCE) if p in inst)
+                if not parts:
+                    src = instrumental
+                elif len(parts) == 1:
+                    src = inst[parts[0]]
+                else:
+                    if parts not in mixes:
+                        mixes[parts] = self._mix([inst[p] for p in parts], work / f"pool_{'_'.join(parts)}.wav")
+                    src = mixes[parts]
+                log.info("  [mega53] %s (from %s)", stem, "+".join(parts) or "instrumental")
+                out = self.uvr.separate(f"mega53:{stem}", src, work)
                 target = out.get(stem) or out.get(stem.replace("-", " ")) or next(
                     (p for k, p in out.items() if k != "other"), None)
                 if target is not None:
@@ -376,7 +399,7 @@ class Pipeline:
     def _models_used(self) -> dict[str, str]:
         o = self.opt
         used = {"vocals": o.model("vocals")}
-        if o.instruments or o.drum_kit:
+        if o.instruments or o.drum_kit or o.instruments_by_name:
             used["instruments"] = o.model("instruments")
         if o.drum_kit:
             used["drumkit"] = o.model("drumkit")

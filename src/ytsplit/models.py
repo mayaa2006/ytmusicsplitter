@@ -181,3 +181,17 @@ MEGA53_STEMS: dict[str, str] = {k: v for g in MEGA53_GROUPS.values() for k, v in
 def mega53_files(stem: str) -> tuple[str, str]:
     """(checkpoint filename, config filename) for a Mega-53 stem."""
     return f"bs_mega_53stem_{stem}_mvsep.ckpt", f"bs_mega_53stem_{stem}_mvsep_config.yaml"
+
+
+# Which leftover audio each Mega-53 instrument is separated from. Running e.g. "strings" on the
+# full instrumental makes it grab guitars; running it on the 6-stem split's "other" (guitar,
+# piano, drums and bass already removed) doesn't. Values are stems of the "instruments" stage
+# that get summed to form the input.
+MEGA53_SOURCES: dict[str, tuple[str, ...]] = {
+    **{k: ("piano", "other") for k in ("piano", "digital-piano", "keys", "synth", "harpsichord")},
+    **{k: ("guitar",) for k in ("electric-guitar", "acoustic-guitar", "banjo", "mandolin", "ukulele", "dobro",
+                                 "sitar")},
+    "double-bass": ("bass", "other"),
+    **{k: ("drums", "other") for k in ("percussion", "tambourine", "congas", "timpani", "triangle")},
+}
+MEGA53_DEFAULT_SOURCE: tuple[str, ...] = ("other",)

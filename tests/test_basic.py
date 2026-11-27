@@ -99,3 +99,21 @@ def test_instrument_names():
     assert _instrument_list(["Synth, sax", "bowed strings", "synth"]) == ["synth", "saxophone", "bowed_strings"]
     with pytest.raises(SystemExit):
         _instrument_list(["kazoo"])
+
+
+def test_mega53_sources_are_valid():
+    from ytsplit.models import MEGA53_SOURCES, MEGA53_STEMS, STAGES
+
+    six = {v for v in STAGES["instruments"].stem_map.values() if v}
+    for stem, parts in MEGA53_SOURCES.items():
+        assert stem in MEGA53_STEMS
+        assert set(parts) <= six
+
+
+def test_mix(tmp_path):
+    sr = 8000
+    a = np.random.rand(sr, 2).astype(np.float32)
+    pa = audio.write(tmp_path / "a.wav", a, sr)
+    pb = audio.write(tmp_path / "b.wav", a * 2, sr)
+    m, _ = audio.read(Pipeline._mix([pa, pb], tmp_path / "m.wav"))
+    assert np.allclose(m, a * 3, atol=1e-5)

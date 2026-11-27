@@ -254,7 +254,7 @@ def cmd_run(argv: list[str]) -> int:
         todo.append(t)
     log.info("%d item(s) found, %d already done, %d to process", len(tracks), skipped, len(todo))
 
-    done, failed = 0, []
+    done, failed = 0, [(src, f"input: {why}") for src, why in getattr(dl, "errors", [])]
     t_start = time.time()
     window = max(1, a.download_jobs) * 2  # how many downloads may run ahead of separation
     with ThreadPoolExecutor(max_workers=max(1, a.download_jobs)) as ex:

@@ -1,0 +1,71 @@
+name: Build Windows app
+
+on:
+  push:
+    paths:
+      - "src/**"
+      - "packaging/**"
+      - ".github/workflows/build-windows.yml"
+      - "pyproject.toml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyTorch (CUDA 12.8, works on GTX 10xx up to RTX 50xx)
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128
+
+      - name: Install app dependencies
+        run: |
+          pip install -r packaging/requirements-app.txt
+          pip install clearvoice --no-deps
+          pip install -e . --no-deps
+
+      - name: Fetch ffmpeg and deno
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force packaging/bin | Out-Null
+          Invoke-WebRequest https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg_tmp
+          Get-ChildItem ffmpeg_tmp -Recurse -Include ffmpeg.exe,ffprobe.exe | Copy-Item -Destination packaging/bin
+          Invoke-WebRequest https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip -OutFile deno.zip
+          Expand-Archive deno.zip -DestinationPath packaging/bin -Force
+          Get-ChildItem packaging/bin
+
+      - name: Smoke test (imports, CLI)
+        run: |
+          python -c "import torch, audio_separator.separator, clearvoice, PySide6, yt_dlp; print('torch', torch.__version__)"
+          ytsplit models
+
+      - name: Build exe
+        run: pyinstaller --noconfirm packaging/ytsplit.spec
+
+      - name: Smoke test the built app
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/ytsplit/ytsplit.exe -PassThru
+          Start-Sleep -Seconds 25
+          if ($p.HasExited) { Get-Content "$env:LOCALAPPDATA/ytsplit/ytsplit.log" -ErrorAction SilentlyContinue; throw "app exited early with code $($p.ExitCode)" }
+          Stop-Process $p
+          Write-Host "app stayed up for 25s"
+
+      - name: Add README to the bundle
+        shell: pwsh
+        run: Copy-Item packaging/README-windows.txt dist/ytsplit/README.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ytsplit-windows-gpu
+          path: dist/ytsplit
+          compression-level: 6
+          retention-days: 30

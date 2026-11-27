@@ -12,3 +12,5 @@ checkpoints/
 *.flac
 *.mp3
 .pytest_cache/
+packaging/bin/
+.build-venv/

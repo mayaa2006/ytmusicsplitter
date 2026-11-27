@@ -25,11 +25,19 @@ gpu = ["audio-separator[gpu]>=0.48.0"]
 speakers = ["clearvoice>=0.1.2"]
 # Speaker diarization for N-speaker splitting of speech (needs a Hugging Face token).
 diarize = ["pyannote.audio>=3.3"]
+# Desktop app
+gui = ["PySide6-Essentials>=6.6"]
 dev = ["pytest"]
 # SAM-Audio (text-prompted "separate anything") is installed from git, see README.
 
 [project.scripts]
 ytsplit = "ytsplit.cli:main"
 
+[project.gui-scripts]
+ytsplit-gui = "ytsplit.gui.app:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"ytsplit.gui" = ["assets/*"]

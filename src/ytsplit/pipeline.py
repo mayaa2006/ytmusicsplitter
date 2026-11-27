@@ -61,6 +61,10 @@ class Options:
         return d
 
 
+class Cancelled(Exception):
+    """Raised inside the pipeline when the user pressed Stop."""
+
+
 @dataclass
 class Result:
     track: Track
@@ -71,9 +75,22 @@ class Result:
 
 
 class Pipeline:
-    def __init__(self, options: Options, model_dir: Path, verbose: bool = False, keep_temp: bool = False):
+    def __init__(
+        self,
+        options: Options,
+        model_dir: Path,
+        verbose: bool = False,
+        keep_temp: bool = False,
+        progress=None,
+        cancel_event=None,
+    ):
+        """``progress(step_label, step_index, total_steps)`` is called before each step;
+        ``cancel_event`` (threading.Event) makes the pipeline stop between steps."""
         from .backends.uvr import UVRBackend
 
+        self.progress = progress
+        self.cancel_event = cancel_event
+        self._step = 0
         self.opt = options
         self.model_dir = Path(model_dir)
         self.verbose = verbose
@@ -115,11 +132,43 @@ class Pipeline:
             )
         return self._diar
 
+    # ------------------------------------------------------------------ progress
+    STEP_LABELS = {
+        "vocals": "Separating vocals and music",
+        "instruments": "Splitting instruments",
+        "drumkit": "Splitting drum kit",
+        "woodwinds": "Extracting woodwinds",
+        "karaoke": "Splitting lead and backing vocals",
+        "gender": "Splitting male and female voices",
+        "dereverb": "Removing reverb from vocals",
+        "speakers": "Separating overlapping voices",
+        "diarize": "Finding each speaker",
+        "sam": "Extracting",
+        "encode": "Saving files",
+    }
+
+    def total_steps(self) -> int:
+        o = self.opt
+        n = 2  # vocals + encode
+        n += bool(o.instruments or o.drum_kit) + bool(o.drum_kit) + o.woodwinds + o.dereverb
+        n += o.lead_backing + o.gender + o.speakers + o.diarize
+        n += len(o.extra) + len(o.voice_prompts)
+        return n
+
+    def _tick(self, key: str, detail: str = "") -> None:
+        if self.cancel_event is not None and self.cancel_event.is_set():
+            raise Cancelled()
+        self._step += 1
+        if self.progress:
+            label = self.STEP_LABELS.get(key, key)
+            self.progress(f"{label} {detail}".strip(), self._step, self.total_steps())
+
     # ------------------------------------------------------------------ helpers
     def _stage(self, stage: str, src: Path, work: Path) -> dict[str, Path]:
         """Run a UVR-family stage and rename stems according to the stage's stem map."""
         spec = STAGES[stage]
         model = self.opt.model(stage)
+        self._tick(stage)
         log.info("  [%s] %s", stage, model)
         raw = self.uvr.separate(model, src, work)
         out: dict[str, Path] = {}
@@ -180,8 +229,10 @@ class Pipeline:
         work_root = Path(out_root) / ".work"
         work_root.mkdir(parents=True, exist_ok=True)
         work = Path(tempfile.mkdtemp(prefix=safe_filename(track.track_id or "job") + "_", dir=work_root))
+        self._step = 0
         try:
             files = self._run(track, work)
+            self._tick("encode")
             written = self._write_outputs(track, files, out_dir)
         finally:
             if not self.keep_temp:
@@ -232,6 +283,7 @@ class Pipeline:
             for label in o.extra:
                 prompt = EXTRA_PROMPTS.get(label.lower(), label)
                 name = safe_filename(label.lower().replace(" ", "_"))
+                self._tick("sam", label)
                 log.info("  [sam-audio] %r from %s", prompt, src.stem)
                 files[f"extra/{name}"] = self.sam.separate(src, prompt, work / f"extra_{name}.wav")
 
@@ -253,17 +305,20 @@ class Pipeline:
             for name, p in self._stage("gender", voice_src, work).items():
                 files[f"voices/{name}"] = p
         if o.speakers:
+            self._tick("speakers")
             log.info("  [speakers] %s", SPEAKER_SEPARATION_MODEL)
             spk_dir = work / "speakers"
             for p in self.spk.separate_two(lead or voice_src, spk_dir, prefix="speaker"):
                 files[f"voices/{p.stem}"] = p
         if o.diarize:
+            self._tick("diarize")
             log.info("  [diarize] %s", DIARIZATION_MODEL)
             d_dir = work / "diarize"
             for p in self.diar.diarize(voice_src, d_dir, prefix="diarized_speaker"):
                 files[f"voices/{p.stem}"] = p
         for label in o.voice_prompts:
             name = safe_filename(label.lower().replace(" ", "_"))
+            self._tick("sam", label)
             log.info("  [sam-audio] voice %r", label)
             files[f"voices/{name}"] = self.sam.separate(voice_src, label, work / f"voice_{name}.wav")
 

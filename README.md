@@ -23,6 +23,33 @@ models:
 Run `ytsplit models` to see every model used at each quality level. You can swap in any of the
 170+ models audio-separator ships with using `--model STAGE=FILENAME`.
 
+## Desktop app (Windows)
+
+The easiest way in: a normal Windows program with a window. You don't need Python.
+
+1. Download **ytsplit-windows-gpu** from the latest successful
+   [Build Windows app](../../actions/workflows/build-windows.yml) run (Artifacts section, at the
+   bottom of the run page), or build it yourself by double-clicking `build_windows.bat`.
+2. Unzip it anywhere and double-click **`ytsplit.exe`**.
+3. Search YouTube (or SoundCloud), or paste links, or drag files onto the window. Tick the
+   splits you want and press **Start**.
+
+By default every song is split into two tracks, **vocals** and **music**. Tick boxes to add
+instruments, drum-kit pieces, lead/backing vocals, male/female voices and more. The app
+remembers your choices.
+
+You never need to sign in to anything. ffmpeg and the JavaScript runtime YouTube now requires
+(deno) are bundled. If a site does show a "confirm you're not a bot" check, the app quietly
+retries using the cookies your browser already has (Firefox works best). DRM-protected,
+private and members-only content can't be downloaded, and the app says so plainly.
+
+The app is built for NVIDIA GPUs (CUDA 12.8: GTX 10-series through RTX 50-series) and falls
+back to the CPU if there isn't one. The first run downloads the models (0.6–1.5 GB depending
+on the options) into `%LOCALAPPDATA%\ytsplit\models`.
+
+On Linux or macOS, run the same app from source with `pip install -e ".[gui]"` and then
+`ytsplit-gui`.
+
 ## Install
 
 You need Python 3.10+ (3.11+ for SAM-Audio) and **ffmpeg** on your PATH. An NVIDIA GPU (CUDA)

@@ -1,0 +1,18 @@
+# Everything the desktop app bundles, except PyTorch (installed separately for CUDA).
+audio-separator[gpu]>=0.48.0
+audioread
+yt-dlp[default,curl-cffi]
+PySide6-Essentials>=6.6
+soundfile
+pyinstaller>=6.10
+# ClearerVoice (2-voice separation) is installed with --no-deps (its pins clash with
+# audio-separator); these are the parts speech separation actually needs:
+einops
+joblib
+librosa
+pydub
+python_speech_features
+rotary_embedding_torch
+scikit-learn
+torchinfo
+yamlargparse

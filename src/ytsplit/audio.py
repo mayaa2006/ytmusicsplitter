@@ -20,7 +20,9 @@ FORMATS: dict[str, list[str]] = {
 
 
 def require_ffmpeg() -> str:
-    path = shutil.which("ffmpeg")
+    from .download import bundled_tool
+
+    path = bundled_tool("ffmpeg") or shutil.which("ffmpeg")
     if not path:
         raise RuntimeError("ffmpeg was not found on PATH. Install it (e.g. `apt install ffmpeg`, `brew install ffmpeg`).")
     return path
@@ -28,7 +30,8 @@ def require_ffmpeg() -> str:
 
 def _run_ffmpeg(args: list[str]) -> None:
     cmd = [require_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", *args]
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # no console flash on Windows
+    proc = subprocess.run(cmd, capture_output=True, text=True, creationflags=flags)
     if proc.returncode != 0:
         raise RuntimeError(f"ffmpeg failed: {' '.join(cmd)}\n{proc.stderr.strip()}")
 

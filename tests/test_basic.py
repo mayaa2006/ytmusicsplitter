@@ -91,3 +91,11 @@ def test_residual(tmp_path):
     pa, pb = audio.write(tmp_path / "a.wav", a, sr), audio.write(tmp_path / "b.wav", b, sr)
     r, _ = audio.read(Pipeline._residual(pa, pb, tmp_path / "r.wav"))
     assert np.allclose(r, a * 0.75, atol=1e-5)
+
+
+def test_instrument_names():
+    from ytsplit.cli import _instrument_list
+
+    assert _instrument_list(["Synth, sax", "bowed strings", "synth"]) == ["synth", "saxophone", "bowed_strings"]
+    with pytest.raises(SystemExit):
+        _instrument_list(["kazoo"])

@@ -31,6 +31,7 @@ class Options:
     instruments: bool = False  # drums / bass / guitar / piano / other
     drum_kit: bool = False  # kick / snare / toms / hihat / ride / crash
     woodwinds: bool = False
+    instruments_by_name: list[str] = field(default_factory=list)  # Mega-53 stems, e.g. ["synth", "piano"]
     extra: list[str] = field(default_factory=list)  # text prompts -> SAM-Audio
     extra_source: str = "auto"  # auto | mix | instrumental | other
     # voices
@@ -144,6 +145,7 @@ class Pipeline:
         "speakers": "Separating overlapping voices",
         "diarize": "Finding each speaker",
         "sam": "Extracting",
+        "mega53": "Extracting",
         "encode": "Saving files",
     }
 
@@ -152,7 +154,7 @@ class Pipeline:
         n = 2  # vocals + encode
         n += bool(o.instruments or o.drum_kit) + bool(o.drum_kit) + o.woodwinds + o.dereverb
         n += o.lead_backing + o.gender + o.speakers + o.diarize
-        n += len(o.extra) + len(o.voice_prompts)
+        n += len(o.extra) + len(o.voice_prompts) + len(o.instruments_by_name)
         return n
 
     def _tick(self, key: str, detail: str = "") -> None:
@@ -275,6 +277,19 @@ class Pipeline:
             for name, p in self._stage("woodwinds", other or instrumental, work).items():
                 files[f"instruments/{name}"] = p
 
+        # -- 2b. single instruments by name (community Mega-53 models, no login) -------------------
+        if o.instruments_by_name:
+            from .models import MEGA53_STEMS
+
+            for stem in o.instruments_by_name:
+                self._tick("mega53", MEGA53_STEMS.get(stem, stem).lower())
+                log.info("  [mega53] %s", stem)
+                out = self.uvr.separate(f"mega53:{stem}", instrumental, work)
+                target = out.get(stem) or out.get(stem.replace("-", " ")) or next(
+                    (p for k, p in out.items() if k != "other"), None)
+                if target is not None:
+                    files[f"extra/{stem.replace('-', '_')}"] = target
+
         # -- 3. text-prompted extras (synth, strings, brass, ...) ------------------------------
         if o.extra:
             src = {"mix": mix, "instrumental": instrumental, "other": other or instrumental}.get(
@@ -377,6 +392,8 @@ class Pipeline:
             used["speakers"] = SPEAKER_SEPARATION_MODEL
         if o.diarize:
             used["diarize"] = DIARIZATION_MODEL
+        if o.instruments_by_name:
+            used["instruments_by_name"] = "MVSep Mega 53 Stems (BS-RoFormer, ZFTurbo): " + ", ".join(o.instruments_by_name)
         if o.extra or o.voice_prompts:
             used["sam_audio"] = o.sam_model or SAM_AUDIO_MODELS.get(o.quality, SAM_AUDIO_MODELS["balanced"])
         return used

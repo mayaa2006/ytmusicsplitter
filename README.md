@@ -12,7 +12,8 @@ models:
 | **drums, bass, guitar, piano, other** | `--instruments` | BS-RoFormer SW 6-stem · `fast`: Demucs v4 `htdemucs_6s` |
 | **kick, snare, toms, hi-hat, ride, crash** | `--drums` | MDX23C DrumSep |
 | **woodwinds** | `--woodwinds` | UVR HP-Wind |
-| **synth, strings, brass, organ, sax, violin, …** (any instrument you can describe) | `--extra synth,strings,brass` | Meta SAM-Audio (text-prompted separation) |
+| **synth, piano, organ, strings, violin, cello, brass, trumpet, sax, flute, harp, banjo, …** (41 instruments) | `--instrument synth,piano,strings` | MVSep Mega 53 Stems single-instrument BS-RoFormers (ZFTurbo); free, no login |
+| any other sound you can describe | `--extra "tabla"` | Meta SAM-Audio (text-prompted; optional, gated download) |
 | **lead vocal** vs **backing vocals** | `--lead-backing` | Mel-RoFormer Karaoke (becruily) · `best`: 3-model karaoke ensemble |
 | **male** vs **female** voices | `--gender` | BS-RoFormer Male/Female |
 | **speaker 1 / speaker 2**: two overlapping voices (duets, crosstalk) | `--speakers` | MossFormer2 (ClearerVoice-Studio) |
@@ -97,8 +98,8 @@ ytsplit "https://www.youtube.com/watch?v=XXXXXXXXXXX"
 # full instrument split, including the drum kit
 ytsplit URL --instruments --drums
 
-# everything: instruments, drum kit, lead/backing, male/female, plus text-prompted stems
-ytsplit URL --all --extra synth,strings,brass,organ
+# everything: instruments, drum kit, lead/backing, male/female, plus synth/strings/brass/organ
+ytsplit URL --all --instrument synth,strings,brass,organ
 
 # a whole playlist / album / channel at the highest quality, as WAV
 ytsplit "https://www.youtube.com/playlist?list=..." -q best --instruments -f wav
@@ -128,7 +129,7 @@ output/
     instrumental.flac
     instruments/  drums  bass  guitar  piano  other  woodwinds
     drums/        kick  snare  toms  hihat  ride  crash
-    extra/        synth  strings  brass ...
+    extra/        synth  piano  strings  brass ...   (--instrument / "More instruments")
     voices/       lead_vocals  backing_vocals  male_vocals  female_vocals
                   speaker_1  speaker_2  diarized_speaker_1..N  vocals_dry ...
     manifest.json       source, metadata, models and options used
@@ -170,12 +171,14 @@ If YouTube answers with "Sign in to confirm you're not a bot" or HTTP 403:
 
 ## Notes
 
-- **Synths and other instruments without a dedicated model.** No open model is trained just on
-  synths, strings or brass. `--extra` uses SAM-Audio, which isolates whatever you describe
-  in text. By default it runs on the `other` stem when `--instruments` is on, otherwise on the
-  instrumental (change this with `--extra-source`). Prompts work best as short noun phrases
-  ("synthesizer pad", "string section", "tabla"). Common names like `synth`, `strings` and
-  `brass` are mapped to good prompts automatically.
+- **Synths, strings, brass and other instruments.** `--instrument` (the app's "More instruments"
+  picker) uses the single-instrument models from ZFTurbo's public "MVSep Mega 53 Stems" release.
+  Each instrument downloads once (~78 MB) and runs on the instrumental track. They are a first
+  version: good, but individual stems can be weaker than the dedicated drums/bass/guitar models,
+  and different instruments may both claim the same sound (e.g. a string-like synth pad).
+- **Anything else.** `--extra` uses SAM-Audio, which isolates whatever you describe in text
+  ("tabla", "steel drums"). Its weights are gated on Hugging Face, so it's optional and not in
+  the Windows app.
 - **Choosing a voice-splitting mode.** `--lead-backing` and `--gender` are music models and
   work best on singing. `--speakers` handles two voices that overlap; it works at 16 kHz and is
   aimed at speech. `--diarize` handles any number of speakers taking turns and keeps full

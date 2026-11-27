@@ -22,6 +22,8 @@ from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QDialog,
+    QDialogButtonBox,
     QFileDialog,
     QFrame,
     QGridLayout,
@@ -258,6 +260,56 @@ class ProgressCell(QProgressBar):
         self.setFixedHeight(8)
 
 
+class InstrumentPicker(QDialog):
+    """Grouped checkboxes for the 41 single-instrument models."""
+
+    def __init__(self, parent, selected: list[str]):
+        from ..models import MEGA53_GROUPS
+
+        super().__init__(parent)
+        self.setWindowTitle("Choose instruments")
+        self.boxes: dict[str, QCheckBox] = {}
+        v = QVBoxLayout(self)
+        intro = QLabel("Each ticked instrument gets its own track. Each one adds a model download (~78 MB, "
+                       "once) and roughly 10-20 s per song on a GPU.")
+        intro.setWordWrap(True)
+        intro.setObjectName("Muted")
+        v.addWidget(intro)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(14)
+        grid.setVerticalSpacing(10)
+        for i, (group, stems) in enumerate(MEGA53_GROUPS.items()):
+            box = QGroupBox(group.replace("&", "&&"))  # a single & would become a shortcut marker
+            bl = QVBoxLayout(box)
+            bl.setSpacing(2)
+            for stem, label in stems.items():
+                cb = QCheckBox(label)
+                cb.setChecked(stem in selected)
+                self.boxes[stem] = cb
+                bl.addWidget(cb)
+            bl.addStretch(1)
+            grid.addWidget(box, i // 3, i % 3)
+        v.addLayout(grid)
+        row = QHBoxLayout()
+        none = QPushButton("Clear all")
+        none.clicked.connect(lambda: [b.setChecked(False) for b in self.boxes.values()])
+        common = QPushButton("Common picks")
+        common.setToolTip("Synth, piano, organ, strings, brass, saxophone")
+        common.clicked.connect(lambda: [b.setChecked(k in ("synth", "piano", "organ", "strings", "brass", "saxophone"))
+                                        for k, b in self.boxes.items()])
+        row.addWidget(none)
+        row.addWidget(common)
+        row.addStretch(1)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        row.addWidget(bb)
+        v.addLayout(row)
+
+    def selected(self) -> list[str]:
+        return [k for k, b in self.boxes.items() if b.isChecked()]
+
+
 class MainWindow(QMainWindow):
     THUMB = QSize(112, 63)
 
@@ -471,19 +523,31 @@ class MainWindow(QMainWindow):
         self.cb_drums.toggled.connect(lambda on: on and self.cb_instruments.setChecked(True))
         self.cb_instruments.toggled.connect(lambda on: (not on) and self.cb_drums.setChecked(False))
 
-        self.cb_extra = self._check("Instruments by name", "e.g. synth, strings, brass, organ")
-        self.extra_edit = QLineEdit()
-        self.extra_edit.setPlaceholderText("synth, strings, brass")
+        self.more_instruments: list[str] = ["synth", "piano", "strings"]
+        self.cb_more = self._check("More instruments", "synth, piano, organ, strings, brass, sax… (41 to choose from)")
+        self.more_btn = QPushButton("Choose…")
+        self.more_btn.clicked.connect(self.choose_instruments)
         row = QHBoxLayout()
-        row.addWidget(self.cb_extra)
-        row.addWidget(self.extra_edit, 1)
+        row.addWidget(self.cb_more)
+        row.addStretch(1)
+        row.addWidget(self.more_btn)
         g.addLayout(row)
+        self.more_hint = self._hint("")
+        g.addWidget(self.more_hint)
+        self.cb_more.toggled.connect(lambda on: on and not self.more_instruments and self.choose_instruments())
+
+        self.cb_extra = self._check("Describe a sound", "any instrument in words, via SAM-Audio")
+        self.extra_edit = QLineEdit()
+        self.extra_edit.setPlaceholderText("e.g. tabla, steel drums")
         if sam.available():
-            g.addWidget(self._hint("Uses SAM-Audio: describe any instrument in a few words."))
-        else:
+            row = QHBoxLayout()
+            row.addWidget(self.cb_extra)
+            row.addWidget(self.extra_edit, 1)
+            g.addLayout(row)
+            g.addWidget(self._hint("Uses SAM-Audio: describe any sound in a few words."))
+        else:  # not in this build: keep the widgets but don't show them
             self.cb_extra.setEnabled(False)
-            self.extra_edit.setEnabled(False)
-            g.addWidget(self._hint("Optional add-on (SAM-Audio) is not installed in this build."))
+            self.cb_extra.setToolTip("SAM-Audio is not installed in this build")
 
         g.addWidget(self._section("Voices"))
         self.cb_lead = self._check("Lead vs backing vocals", "main singer on one track, harmonies/choir on another")
@@ -579,8 +643,12 @@ class MainWindow(QMainWindow):
             i = combo.findData(s.value(key, combo.itemData(0)))
             combo.setCurrentIndex(max(0, i))
         self.extra_edit.setText(s.value("extra", ""))
+        saved = s.value("more_instruments", None)
+        if saved is not None:
+            self.more_instruments = [x for x in str(saved).split(",") if x]
+        self._refresh_more_hint()
         # Default is just vocals + music; remember what the user ticked last time.
-        for name in ("instruments", "drums", "winds", "lead", "gender", "speakers", "dereverb", "extra"):
+        for name in ("instruments", "drums", "winds", "more", "lead", "gender", "speakers", "dereverb", "extra"):
             cb = getattr(self, f"cb_{name}")
             if cb.isEnabled():
                 cb.setChecked(s.value(f"cb_{name}", False, type=bool))
@@ -591,7 +659,8 @@ class MainWindow(QMainWindow):
         s.setValue("quality", self.quality.currentData())
         s.setValue("format", self.fmt.currentData())
         s.setValue("extra", self.extra_edit.text())
-        for name in ("instruments", "drums", "winds", "lead", "gender", "speakers", "dereverb", "extra"):
+        s.setValue("more_instruments", ",".join(self.more_instruments))
+        for name in ("instruments", "drums", "winds", "more", "lead", "gender", "speakers", "dereverb", "extra"):
             s.setValue(f"cb_{name}", getattr(self, f"cb_{name}").isChecked())
 
     def closeEvent(self, e):
@@ -794,6 +863,26 @@ class MainWindow(QMainWindow):
                 parts.append(f"{n} {label}")
         self.queue_count.setText(" · ".join(parts))
 
+    def choose_instruments(self):
+        dlg = InstrumentPicker(self, self.more_instruments)
+        if dlg.exec():
+            self.more_instruments = dlg.selected()
+            self.cb_more.setChecked(bool(self.more_instruments))
+        elif not self.more_instruments:
+            self.cb_more.setChecked(False)
+        self._refresh_more_hint()
+
+    def _refresh_more_hint(self):
+        from ..models import MEGA53_STEMS
+
+        names = [MEGA53_STEMS.get(k, k) for k in self.more_instruments]
+        if not names:
+            self.more_hint.setText("None chosen yet — click Choose…")
+        elif len(names) <= 5:
+            self.more_hint.setText(", ".join(names))
+        else:
+            self.more_hint.setText(", ".join(names[:5]) + f" +{len(names) - 5} more")
+
     # ------------------------------------------------------------------ run
     def current_options(self):
         from ..pipeline import Options
@@ -805,6 +894,7 @@ class MainWindow(QMainWindow):
             instruments=inst,
             drum_kit=self.cb_drums.isChecked(),
             woodwinds=self.cb_winds.isChecked(),
+            instruments_by_name=list(self.more_instruments) if self.cb_more.isChecked() else [],
             extra=extra,
             extra_source="other" if inst else "instrumental",
             lead_backing=self.cb_lead.isChecked(),
@@ -841,9 +931,9 @@ class MainWindow(QMainWindow):
             self.stop_btn.setEnabled(False)
 
     def _set_options_enabled(self, on: bool):
-        for w in (self.quality, self.fmt, self.out_edit):
+        for w in (self.quality, self.fmt, self.out_edit, self.more_btn):
             w.setEnabled(on)
-        for name in ("instruments", "drums", "winds", "lead", "gender", "speakers", "dereverb", "extra"):
+        for name in ("instruments", "drums", "winds", "more", "lead", "gender", "speakers", "dereverb", "extra"):
             cb = getattr(self, f"cb_{name}")
             if cb.toolTip() and "not installed" in cb.toolTip():
                 continue

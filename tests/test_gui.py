@@ -54,3 +54,14 @@ def test_queue_add_remove(win):
     win._update(uid, "Done", 1.0, "done")
     win.clear_finished()
     assert not win.items
+
+
+def test_more_instruments(win):
+    assert win.current_options().instruments_by_name == []  # off by default
+    win.more_instruments = ["synth", "organ"]
+    win.cb_more.setChecked(True)
+    assert win.current_options().instruments_by_name == ["synth", "organ"]
+    from ytsplit.gui.app import InstrumentPicker
+
+    dlg = InstrumentPicker(win, ["piano"])
+    assert dlg.selected() == ["piano"] and len(dlg.boxes) == 41

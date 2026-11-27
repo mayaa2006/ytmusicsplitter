@@ -148,3 +148,36 @@ EXTRA_PROMPTS = {
     "acoustic guitar": "acoustic guitar",
     "electric guitar": "electric guitar",
 }
+
+
+# ---------------------------------------------------------------------------------------------
+# Community single-instrument models: "MVSep Mega 53 Stems" (BS-RoFormer) by ZFTurbo, publicly
+# released in github.com/ZFTurbo/Music-Source-Separation-Training (release v1.0.21, MIT repo).
+# We use the per-stem re-split on Hugging Face (one ~78 MB checkpoint per instrument) so only
+# the instruments you ask for are downloaded. Referenced as "mega53:<stem>".
+# ---------------------------------------------------------------------------------------------
+MEGA53_REPO = "https://huggingface.co/noblebarkrr/BS-Roformer-MVSep-Mega-53-stems/resolve/main/v1"
+
+# stem id -> friendly label, grouped for the GUI
+MEGA53_GROUPS: dict[str, dict[str, str]] = {
+    "Keys": {"piano": "Piano", "digital-piano": "Digital piano", "keys": "Keyboards (all)", "organ": "Organ",
+             "harpsichord": "Harpsichord", "synth": "Synth"},
+    "Strings": {"strings": "Strings (ensemble)", "bowed_strings": "Bowed strings", "violin": "Violin",
+                "viola": "Viola", "cello": "Cello", "double-bass": "Double bass", "harp": "Harp"},
+    "Guitars & plucked": {"electric-guitar": "Electric guitar", "acoustic-guitar": "Acoustic guitar",
+                          "banjo": "Banjo", "mandolin": "Mandolin", "ukulele": "Ukulele", "sitar": "Sitar",
+                          "dobro": "Dobro"},
+    "Brass": {"brass": "Brass (all)", "trumpet": "Trumpet", "trombone": "Trombone", "french-horn": "French horn",
+              "tuba": "Tuba"},
+    "Woodwinds": {"saxophone": "Saxophone", "flute": "Flute", "clarinet": "Clarinet", "oboe": "Oboe",
+                  "bassoon": "Bassoon", "harmonica": "Harmonica", "accordion": "Accordion"},
+    "Percussion": {"percussion": "Percussion (all)", "tambourine": "Tambourine", "congas": "Congas",
+                   "timpani": "Timpani", "marimba": "Marimba", "glockenspiel": "Glockenspiel", "bells": "Bells",
+                   "triangle": "Triangle", "wind-chimes": "Wind chimes"},
+}
+MEGA53_STEMS: dict[str, str] = {k: v for g in MEGA53_GROUPS.values() for k, v in g.items()}
+
+
+def mega53_files(stem: str) -> tuple[str, str]:
+    """(checkpoint filename, config filename) for a Mega-53 stem."""
+    return f"bs_mega_53stem_{stem}_mvsep.ckpt", f"bs_mega_53stem_{stem}_mvsep_config.yaml"

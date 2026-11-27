@@ -76,6 +76,10 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("-i", "--instruments", action="store_true", help="split instrumental into drums, bass, guitar, piano, other")
     g.add_argument("--drums", dest="drum_kit", action="store_true", help="further split drums into kick, snare, toms, hihat, ride, crash (implies --instruments)")
     g.add_argument("--woodwinds", action="store_true", help="extract woodwinds with a dedicated model")
+    g.add_argument("--instrument", action="append", metavar="NAMES",
+                   help="comma-separated single instruments, no login needed: synth, piano, organ, strings, violin, "
+                        "cello, brass, trumpet, saxophone, flute, electric-guitar, acoustic-guitar, ... "
+                        "(see `ytsplit models` for all 41)")
     g.add_argument("--extra", action="append", metavar="NAMES",
                    help="comma-separated text-prompted stems via SAM-Audio, e.g. synth,strings,brass,organ,'tabla drums'")
     g.add_argument("--extra-source", choices=["auto", "mix", "instrumental", "other"], default="auto",
@@ -163,6 +167,7 @@ def options_from_args(a) -> "Options":
         instruments=instruments,
         drum_kit=a.drum_kit or a.all,
         woodwinds=a.woodwinds,
+        instruments_by_name=_instrument_list(a.instrument),
         extra=extra,
         extra_source=extra_source,
         lead_backing=a.lead_backing or a.voices or a.all,
@@ -184,6 +189,21 @@ def options_from_args(a) -> "Options":
     )
 
 
+def _instrument_list(values) -> list[str]:
+    from .models import MEGA53_STEMS
+
+    out = []
+    for name in _csv_list(values):
+        key = name.lower().replace(" ", "-").replace("_", "-")
+        key = {"bowed-strings": "bowed_strings", "sax": "saxophone", "synthesizer": "synth", "keyboard": "keys",
+               "horn": "french-horn", "guitar": "electric-guitar"}.get(key, key)
+        if key not in MEGA53_STEMS:
+            raise SystemExit(f"Unknown instrument {name!r}. Available: {', '.join(sorted(MEGA53_STEMS))}")
+        if key not in out:
+            out.append(key)
+    return out
+
+
 # ---------------------------------------------------------------------- commands
 def cmd_models() -> int:
     from .models import DIARIZATION_MODEL, SAM_AUDIO_MODELS, SPEAKER_SEPARATION_MODEL, STAGES
@@ -194,6 +214,11 @@ def cmd_models() -> int:
         print(f"{'':<12} -> {spec.description}")
     print(f"{'sam-audio':<12} {SAM_AUDIO_MODELS['fast']:<44} {SAM_AUDIO_MODELS['balanced']:<52} {SAM_AUDIO_MODELS['best']}")
     print(f"{'':<12} -> any text-described instrument/voice (synth, strings, brass, 'female singing', ...)")
+    from .models import MEGA53_GROUPS
+
+    print(f"{'--instrument':<12} MVSep Mega 53 Stems single-instrument BS-RoFormer models (no login):")
+    for group, stems in MEGA53_GROUPS.items():
+        print(f"{'':<14}{group}: {', '.join(stems)}")
     print(f"{'speakers':<12} {SPEAKER_SEPARATION_MODEL}")
     print(f"{'diarize':<12} {DIARIZATION_MODEL}")
     print("\nFull list of audio-separator models usable with --model: audio-separator --list_models")

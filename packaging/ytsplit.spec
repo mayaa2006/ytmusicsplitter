@@ -16,7 +16,7 @@ datas, binaries, hiddenimports = [], [], []
 
 # Packages whose data files (model lists, yaml configs, JS solvers, ...) must ship with the app.
 for pkg in ("audio_separator", "yt_dlp_ejs", "clearvoice", "onnx2torch", "rotary_embedding_torch",
-            "librosa", "lazy_loader", "soundfile", "julius", "diffq", "einops", "beartype", "ml_collections"):
+            "librosa", "lazy_loader", "_soundfile_data", "julius", "diffq", "einops", "beartype", "ml_collections"):
     try:
         d, b, h = collect_all(pkg)
         datas += d

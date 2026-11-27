@@ -9,6 +9,10 @@ on:
       - "pyproject.toml"
   workflow_dispatch:
 
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: windows-latest
@@ -58,6 +62,18 @@ jobs:
           if ($p.HasExited) { Get-Content "$env:LOCALAPPDATA/ytsplit/ytsplit.log" -ErrorAction SilentlyContinue; throw "app exited early with code $($p.ExitCode)" }
           Stop-Process $p
           Write-Host "app stayed up for 25s"
+
+      - name: Self-test the built exe (real vocals/music split, CPU, fast models)
+        shell: pwsh
+        run: |
+          packaging/bin/ffmpeg.exe -hide_banner -loglevel error -y -f lavfi -i "sine=frequency=220:duration=8" -f lavfi -i "sine=frequency=880:duration=8" -filter_complex amix=inputs=2 -ac 2 selftest.wav
+          $p = Start-Process dist/ytsplit/ytsplit.exe -ArgumentList "--cli","selftest.wav","-q","fast","-o","selftest_out","--keep-silent" -PassThru -Wait
+          Get-Content "$env:LOCALAPPDATA/ytsplit/ytsplit.log" -Tail 40 -ErrorAction SilentlyContinue
+          Get-ChildItem selftest_out -Recurse | Select-Object FullName, Length
+          $v = Get-ChildItem selftest_out -Recurse -Filter vocals.flac
+          $i = Get-ChildItem selftest_out -Recurse -Filter instrumental.flac
+          if ($p.ExitCode -ne 0 -or -not $v -or -not $i) { throw "self-test failed (exit $($p.ExitCode))" }
+          Write-Host "self-test OK"
 
       - name: Add README to the bundle
         shell: pwsh

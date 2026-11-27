@@ -19,8 +19,9 @@ def app():
 def win(app, tmp_path, monkeypatch):
     from PySide6.QtCore import QSettings
 
-    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
-    QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(tmp_path))
+    # keep the test's ticks out of the real user settings
+    for fmt in (QSettings.Format.NativeFormat, QSettings.Format.IniFormat):
+        QSettings.setPath(fmt, QSettings.Scope.UserScope, str(tmp_path))
     from ytsplit.gui.app import MainWindow
 
     w = MainWindow()

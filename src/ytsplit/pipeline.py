@@ -186,6 +186,10 @@ class Pipeline:
         finally:
             if not self.keep_temp:
                 shutil.rmtree(work, ignore_errors=True)
+                try:
+                    work_root.rmdir()  # only succeeds when empty
+                except OSError:
+                    pass
         return Result(track, out_dir, written, time.time() - t0)
 
     def _run(self, track: Track, work: Path) -> dict[str, Path]:

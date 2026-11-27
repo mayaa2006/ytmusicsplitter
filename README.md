@@ -33,7 +33,8 @@ git clone https://github.com/mayaa2006/ytmusicsplitter && cd ytmusicsplitter
 python -m venv .venv && source .venv/bin/activate
 
 # 1. PyTorch: pick the build for your hardware from https://pytorch.org/get-started/locally/
-pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu128   # NVIDIA example
+#    (install torch, torchvision and torchaudio together so their versions match)
+pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128   # NVIDIA example
 
 # 2. ytsplit + the stem models. Use [gpu] with CUDA, [cpu] otherwise (incl. Apple Silicon)
 pip install -e ".[gpu]"

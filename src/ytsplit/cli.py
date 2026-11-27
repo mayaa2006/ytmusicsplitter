@@ -309,6 +309,11 @@ def cmd_run(argv: list[str]) -> int:
             log.info("  ✗ %s (%s)", src, why)
         log.info("Failed inputs written to %s - re-run with: ytsplit %s ...", fail_file, fail_file)
         return 1
+    stale = a.output / "failed.txt"
+    if stale.exists() and stale.resolve() not in {Path(i).resolve() for i in a.inputs if not i.startswith("http")}:
+        stale.unlink()
+    elif stale.exists():
+        stale.write_text("")  # it was our input; everything in it succeeded now
     return 0
 
 

@@ -13,6 +13,9 @@ concurrency:
   group: build-windows-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: write  # to publish the installer as a GitHub release
+
 jobs:
   build:
     runs-on: windows-latest
@@ -103,3 +106,34 @@ jobs:
           path: dist/ytsplit
           compression-level: 6
           retention-days: 30
+
+      - name: Build installer (split into parts under 2 GB)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          $ver = (Select-String -Path pyproject.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          & $iscc /Q "/DAppVersion=$ver" packaging/ytsplit.iss
+          if ($LASTEXITCODE -ne 0) { throw "installer build failed" }
+          Get-ChildItem release | Select-Object Name, Length
+
+      - name: Publish GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ver = (Select-String -Path pyproject.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          $tag = "v$ver-build.${{ github.run_number }}"
+          $sha = "${{ github.sha }}".Substring(0, 7)
+          $notes = @"
+          Windows app (NVIDIA GPU, falls back to CPU). Built from commit $sha.
+
+          **How to install**
+          1. Download **every** file below that starts with ``ytsplit-setup`` (the .exe and all the .bin parts) into the same folder.
+          2. Double-click ``ytsplit-setup.exe``. No admin rights needed; it installs for your user and adds a Start menu entry (and a desktop shortcut if you tick it).
+          3. Windows may say "Windows protected your PC" because the app isn't code-signed: click **More info** then **Run anyway**.
+
+          The first run downloads the AI models (0.6-1.5 GB).
+          "@
+          $files = Get-ChildItem release | ForEach-Object { $_.FullName }
+          gh release create $tag @files --target "${{ github.sha }}" --title "ytsplit $ver (build ${{ github.run_number }})" --notes ($notes -replace '(?m)^          ', '') --latest

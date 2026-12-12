@@ -14,3 +14,4 @@ checkpoints/
 .pytest_cache/
 packaging/bin/
 .build-venv/
+/release/

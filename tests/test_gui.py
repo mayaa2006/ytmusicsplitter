@@ -65,3 +65,51 @@ def test_more_instruments(win):
 
     dlg = InstrumentPicker(win, ["piano"])
     assert dlg.selected() == ["piano"] and len(dlg.boxes) == 41
+
+
+def _wait(app, worker, timeout=10.0):
+    import time
+
+    t = time.time()
+    while worker.isRunning() and time.time() - t < timeout:
+        app.processEvents()
+        time.sleep(0.02)
+    app.processEvents()
+
+
+def test_project_tab_load_match_and_pick(win, app, tmp_path, monkeypatch, sample_project):
+    from pathlib import Path
+
+    from ytsplit import project as pj
+
+    def fake_search(q, limit):
+        if "Black Parade" in q:  # no upload with the same length -> needs a check
+            return [{"title": "My Chemical Romance - Welcome To The Black Parade", "duration": 311,
+                     "url": "https://youtu.be/mcr", "channel": "MCR"}]
+        return []
+
+    def fake_match(src, search=None, **kw):
+        if "Black Parade" in src.name:
+            return pj.match.__wrapped__(src, fake_search, pause=0)
+        src.url, src.match_title, src.match_duration = "https://youtu.be/x", src.query, round(src.length)
+        src.status, src.note = "matched", "length matches"
+        return src
+
+    real = pj.match
+    fake_match.__wrapped__ = real
+    monkeypatch.setattr(pj, "match", fake_match)
+    monkeypatch.setattr(pj, "default_output_dir", lambda pl: tmp_path / "out")
+    tab = win.project_tab
+    assert tab.load(sample_project)
+    assert tab.tree.topLevelItemCount() == 19
+    _wait(app, tab.worker)
+    st = {s.query: s.status for s in tab.plist.sources}
+    assert st["Welcome to the Black Parade"] == "review"
+    assert sum(v == "matched" for v in st.values()) == 18
+    assert "1 to check" in tab.summary.text()
+    assert (tmp_path / "out" / pj.MATCHES_FILE).exists()  # matches saved for the next run
+    i = next(i for i, s in enumerate(tab.plist.sources) if s.status == "review")
+    pj.choose_candidate(tab.plist.sources[i], 0)
+    tab._refresh(i)
+    assert tab.rows[i].text(5).startswith("✓")
+    assert tab.make_btn.isEnabled()

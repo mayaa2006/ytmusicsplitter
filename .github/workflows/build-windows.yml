@@ -75,6 +75,24 @@ jobs:
           if ($p.ExitCode -ne 0 -or -not $v -or -not $i) { throw "self-test failed (exit $($p.ExitCode))" }
           Write-Host "self-test OK"
 
+      - name: Self-test project mode (exact file names, non-ASCII, from a .json list)
+        shell: pwsh
+        run: |
+          $dash = [char]0x2013
+          $name = "site.net - Test $dash Song (320 KBps)"
+          $list = @{ sources = @(@{ name = $name; url = (Join-Path $pwd.Path "selftest.wav"); pinned = $true; length = 8.0;
+                     outputs = @(@{ filename = "1_${name}_(Vocals).wav"; stem = "Vocals" },
+                                 @{ filename = "1_${name}_(Instrumental).wav"; stem = "Instrumental" }) }) }
+          $list | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 selftest_list.json
+          $p = Start-Process dist/ytsplit/ytsplit.exe -ArgumentList "--cli","project","selftest_list.json","-q","fast","-o","project_out" -PassThru -Wait
+          Get-Content "$env:LOCALAPPDATA/ytsplit/ytsplit.log" -Tail 30 -ErrorAction SilentlyContinue
+          Get-ChildItem project_out | Select-Object Name, Length
+          foreach ($stem in "Vocals", "Instrumental") {
+            if (-not (Test-Path -LiteralPath "project_out/1_${name}_($stem).wav")) { throw "missing $stem (exit $($p.ExitCode))" }
+          }
+          if ($p.ExitCode -ne 0) { throw "project self-test failed (exit $($p.ExitCode))" }
+          Write-Host "project self-test OK"
+
       - name: Add README to the bundle
         shell: pwsh
         run: Copy-Item packaging/README-windows.txt dist/ytsplit/README.txt

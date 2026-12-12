@@ -3,6 +3,8 @@
     ytsplit URL [URL ...] [options]      download + separate (default command)
     ytsplit download URL [URL ...]       only download audio
     ytsplit models                       show which model is used for what
+    ytsplit project FILE                 rebuild a project's source files (Mixcraft .mx9,
+                                         .txt list of file names, or a saved .json list)
 """
 
 from __future__ import annotations
@@ -342,8 +344,98 @@ def cmd_run(argv: list[str]) -> int:
     return 0
 
 
+def cmd_project(argv: list[str]) -> int:
+    from . import project as pj
+
+    p = argparse.ArgumentParser(
+        prog="ytsplit project",
+        description="Find, download and split every source file a project needs, saving each stem under the "
+        "exact file name the project uses (e.g. '1_Lorde - Supercut (Audio)_(Vocals).wav'). With a Mixcraft "
+        "project the exact length of each file is known, so the upload with the same length is picked and "
+        "your clips stay in time.",
+    )
+    p.add_argument("file", type=Path, help="Mixcraft project (.mx9), .txt list of file names, or a saved .json list")
+    p.add_argument("-o", "--output", type=Path, help="where to save the files (default: the project's own source "
+                   "folder if it exists on this PC, else next to FILE)")
+    p.add_argument("-q", "--quality", choices=["fast", "balanced", "best"], default="balanced")
+    p.add_argument("--match-only", action="store_true", help="only find the videos and write the list; download nothing")
+    p.add_argument("--accept-closest", action="store_true",
+                   help="also use the closest video for songs where no upload with the same length was found")
+    p.add_argument("--no-reuse", action="store_true", help=f"ignore links saved by an earlier run ({pj.MATCHES_FILE})")
+    p.add_argument("--force", action="store_true", help="redo files that already exist")
+    p.add_argument("--model-dir", type=Path, default=_default_model_dir())
+    p.add_argument("--download-dir", type=Path, default=None, help="where source audio is cached")
+    p.add_argument("-v", "--verbose", action="store_true")
+    a = p.parse_args(argv)
+    _setup_logging(a.verbose)
+
+    plist = pj.load(a.file)
+    out = a.output or pj.default_output_dir(plist)
+    log.info("%s: %d files from %d songs -> %s", a.file.name, len(plist.files), len(plist.sources), out)
+    for f, why in plist.skipped:
+        log.info("  (skipping %s: %s)", f, why)
+    if not a.no_reuse and (n := pj.reuse_matches(plist, out)):
+        log.info("Re-using %d link(s) chosen in an earlier run", n)
+
+    todo = [s for s in plist.sources if a.force or not pj.outputs_exist(s, out)]
+    for s in plist.sources:
+        if s not in todo:
+            s.status, s.note = "done", "already there"
+    log.info("\nFinding videos (%d to look up)...", sum(1 for s in todo if not s.url))
+    fails = 0
+    for i, s in enumerate(todo, 1):
+        if not s.url:
+            if fails >= 3:
+                s.status, s.note = "review", "not searched (YouTube search kept failing)"
+                continue
+            pj.match(s)
+            fails = fails + 1 if s.note.startswith("Search failed") else 0
+        mark = {"matched": "✓", "review": "?"}.get(s.status, "✗")
+        if s.url:
+            d = f"{s.delta:+.1f}s" if s.delta is not None else "length ?"
+            log.info("[%d/%d] %s %s\n        -> %s [%s] (%s) %s", i, len(todo), mark, s.query, s.match_title or "-",
+                     s.match_channel or "-", d, s.url)
+        else:
+            log.info("[%d/%d] %s %s", i, len(todo), mark, s.query)
+        if s.status == "review":
+            log.info("        ! %s", s.note)
+    if fails >= 3:
+        log.error("YouTube search failed 3 times in a row; stopped searching. Check your connection and run again.")
+    out.mkdir(parents=True, exist_ok=True)
+    saved = plist.save(out / pj.MATCHES_FILE)
+    log.info("\nMatches saved to %s (edit 'url' and set 'pinned': true to override a match)", saved)
+    if a.match_only:
+        return 0
+
+    from .audio import require_ffmpeg
+
+    require_ffmpeg()
+    runner = pj.Runner(out, a.model_dir, a.download_dir or out / ".ytsplit-downloads", quality=a.quality,
+                       verbose=a.verbose,
+                       progress=lambda s, text, frac: log.debug("%s: %s", s.name if s else "", text))
+    t0 = time.time()
+    for i, s in enumerate(todo, 1):
+        if s.status == "review" and not a.accept_closest:
+            log.info("[%d/%d] skipped (needs a match): %s", i, len(todo), s.query)
+            s.status = "review"
+            continue
+        log.info("[%d/%d] %s", i, len(todo), s.query)
+        runner.run(s, force=a.force)
+        log.info("        %s %s", "✓" if s.status == "done" else "✗", s.note)
+        plist.save(out / pj.MATCHES_FILE)
+    missing = pj.write_report(plist, out)
+    done = sum(s.status == "done" for s in plist.sources)
+    log.info("\nFinished in %.0fs: %d/%d songs done.", time.time() - t0, done, len(plist.sources))
+    if missing:
+        log.info("Not made yet: see %s", missing)
+        return 1
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "project":
+        return cmd_project(argv[1:])
     if argv and argv[0] == "models":
         return cmd_models()
     if argv and argv[0] == "download":

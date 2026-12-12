@@ -178,11 +178,11 @@ class JobWorker(QThread):
     def _pipeline(self):
         from ..pipeline import Pipeline
 
-        key = repr(self.options.fingerprint())
         pipe = self._cache.get("pipe")
-        if pipe is None or self._cache.get("key") != key:
+        if pipe is None:
             pipe = Pipeline(self.options, model_dir=app_data_dir() / "models")
-            self._cache.update(pipe=pipe, key=key)
+            self._cache["pipe"] = pipe
+        pipe.opt = self.options  # loaded models are kept; only the choice of splits changes
         pipe.cancel_event = self.cancel
         return pipe
 
@@ -371,8 +371,15 @@ class MainWindow(QMainWindow):
         self.tabs = QTabWidget()
         self.tabs.addTab(self._search_tab(), "Search")
         self.tabs.addTab(self._links_tab(), "Links && files")
+        from .project_tab import ProjectTab
+
+        self.project_tab = ProjectTab(self)
+        self.tabs.addTab(self.project_tab, "Project / list")
         lv.addWidget(self.tabs, 5)
-        lv.addWidget(self._queue_box(), 4)
+        self.queue_box = self._queue_box()
+        lv.addWidget(self.queue_box, 4)
+        # the project tab has its own table; give it the room
+        self.tabs.currentChanged.connect(lambda _i: self.queue_box.setVisible(self.tabs.currentWidget() is not self.project_tab))
         split.addWidget(left)
 
         # ---- right column: options
@@ -801,6 +808,8 @@ class MainWindow(QMainWindow):
         for u in md.urls():
             if u.isLocalFile():
                 p = Path(u.toLocalFile())
+                if self._maybe_project(p):
+                    continue
                 if p.is_dir():
                     from ..download import expand_inputs
 
@@ -815,6 +824,23 @@ class MainWindow(QMainWindow):
         if links:
             self.links_edit.setPlainText("\n".join(links))
             self.add_links()
+
+    def _maybe_project(self, p: Path) -> bool:
+        """A dropped Mixcraft project / file-name list / saved list opens in the Project tab."""
+        from .project_tab import PROJECT_EXTS
+
+        if not p.is_file() or p.suffix.lower() not in PROJECT_EXTS:
+            return False
+        if p.suffix.lower() == ".txt":  # a .txt of links goes to the queue; one of file names is a list
+            from .. import project as pj
+
+            try:
+                if not pj.load(p).sources:
+                    return False
+            except Exception:  # noqa: BLE001
+                return False
+        self.tabs.setCurrentWidget(self.project_tab)
+        return self.project_tab.load(p)
 
     def add_to_queue(self, source: str, title: str, duration) -> int:
         uid = self._next_uid
@@ -906,6 +932,9 @@ class MainWindow(QMainWindow):
 
     def start(self):
         waiting = [i for i in self.items.values() if i.state in ("queued", "cancelled")]
+        if self.tabs.currentWidget() is self.project_tab or (not waiting and self.project_tab.plist):
+            self.project_tab.make_files()
+            return
         if not waiting:
             self.status.setText("The queue is empty: search for something or paste a link first.")
             return
@@ -925,6 +954,11 @@ class MainWindow(QMainWindow):
         self.worker.start()
 
     def stop(self):
+        pw = self.project_tab.worker
+        if pw is not None and pw.isRunning():
+            pw.cancel.set()
+            self.status.setText("Stopping after the current step…")
+            self.stop_btn.setEnabled(False)
         if self.worker:
             self.worker.cancel.set()
             self.status.setText("Stopping after the current step…")

@@ -51,6 +51,47 @@ on the options) into `%LOCALAPPDATA%\ytsplit\models`.
 On Linux or macOS, run the same app from source with `pip install -e ".[gui]"` and then
 `ytsplit-gui`.
 
+## Rebuilding a project's source files (Mixcraft or a list of names)
+
+If you have a project that uses split files named like
+`1_The Weeknd - Blinding Lights (Lyrics)_(Vocals).wav`, ytsplit can make them all again and save each
+one under exactly that name:
+
+- **App:** open the **Project / list** tab, then **Open project or list…** (or drag the file onto
+  the window). Check any songs marked **?**, then press **Make files**.
+- **Command line:** `ytsplit project "blinding lights mashup.mx9"` (with the Windows app:
+  `ytsplit.exe --cli project ...`).
+
+What it reads:
+
+| Input | What you get |
+|---|---|
+| Mixcraft project (`.mx9`) | Every audio file the project uses, **with the exact length of each file**, plus the folder the project expects them in |
+| `.txt`, one file name per line | The names; optionally add ` \| <YouTube link>` to pin a video and/or ` \| 3:19.041` for the length |
+| `.json` written by ytsplit | Your earlier matches, which you can edit by hand (`url`, `"pinned": true`) |
+
+How it works:
+
+- **Names.** The part before `_(Vocals)` is the source title. Tags added by YouTube-to-MP3 sites
+  (`yt1z.net - `, `(320 KBps)`, `(youtube)`) are removed before searching, and characters those
+  sites dropped are put back (`F ck` → `F*ck`, `Director s` → `Director's`, `Florence The Machine`
+  → `Florence + The Machine`). The saved file keeps your exact original name.
+- **Stems.** These come from the name: Vocals, Instrumental, Drums, Bass, Guitar, Piano, Other,
+  Kick/Snare/…, Lead/Backing Vocals, Male/Female, any instrument from `ytsplit models` (Synth,
+  Strings, Organ…). Only the splits a song needs are run. Vocals and Instrumental of the same song
+  share one download.
+- **Matching by length.** YouTube has many uploads of a song with different intros. When the
+  length is known, the result **with the same length (±1.5 s)** is picked, so your clips stay in
+  time. Covers, live versions, sped-up versions and the like are never picked automatically unless
+  your name asks for them. Songs with no same-length upload are marked **?** and left for you to
+  choose (`--accept-closest` on the command line takes the closest).
+- **After downloading,** the real length is checked against the project's. Anything more than
+  0.25 s off is reported.
+- **Output.** Files go into the project's own folder (e.g. `D:\mashup\source`) if it exists on
+  this PC, so Mixcraft finds them straight away. Otherwise they go next to the project (`-o` to
+  choose). Existing files are skipped. Matches are saved to `ytsplit-matches.json` in that folder
+  and re-used next time. Anything not made is listed in `missing.txt` with the reason.
+
 ## Install
 
 You need Python 3.10+ (3.11+ for SAM-Audio) and **ffmpeg** on your PATH. An NVIDIA GPU (CUDA)
